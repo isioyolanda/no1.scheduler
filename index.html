@@ -92,6 +92,14 @@ summary{cursor:pointer;font-weight:500}
 .panel label.o{display:flex;gap:10px;align-items:center;min-height:36px;cursor:pointer}
 .panel input[type=radio]{accent-color:var(--accent);width:18px;height:18px;margin:0}
 .d{font-size:.95rem;color:var(--mute)}
+li select{width:auto;flex:none;max-width:96px}
+.cont{color:var(--mute);opacity:.6;font-size:.9rem}
+.grp{margin:14px 0 0;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+li.next{background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:8px;padding:0 8px}
+.tag{font-size:.75rem;color:var(--accent);font-weight:700;margin-left:auto}
+small.len{color:var(--mute);margin-left:8px;font-size:.85rem}
+.pk{display:flex;flex-wrap:wrap;gap:4px 14px}
+.pk[hidden]{display:none}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .btn:disabled{opacity:.45;cursor:default}
 .welcome{border-color:var(--accent)}
@@ -109,7 +117,7 @@ summary{cursor:pointer;font-weight:500}
     <p class="sub">Here’s how to get started:</p>
     <ol>
       <li>Tap any date on the calendar to open that day, then tick things off as you do them.</li>
-      <li>Tap “Edit schedule” to make it yours. Type into any hour, save, then choose whether it applies to just that day or more days.</li>
+      <li>Tap “Edit schedule” to make it yours. Type into any hour, set how long it lasts, save, then choose whether it applies to just that day, every week, or days you pick.</li>
       
       <li>Finish everything in a day to build your streak.</li>
       <li>Tap the “This week” card to see how your week went, which habits slipped, and how it compares to last week.</li>
@@ -118,6 +126,10 @@ summary{cursor:pointer;font-weight:500}
     <p class="sub">Everything is saved in this browser on this device, so your planner stays private to you.</p>
     <button class="btn main" id="gotit">Got it, let’s go</button>
     <p class="sub" style="margin-top:14px">I know it’s currently very rudimentary but I promise it gets the job done. I’ll be rolling out new updates periodically so stay tuned and let me know if you’ve got particular features you’d like me to add. I’d actually love the feedback!</p>
+  </section>
+  <section aria-label="Today">
+    <div class="head"><h2 id="tdTitle">Today</h2><button class="btn" id="tdOpen">Open day ›</button></div>
+    <p class="sub" id="tdCount"></p><div id="tdList"></div>
   </section>
   <section aria-label="Streak">
     <div class="streak">
@@ -171,7 +183,7 @@ summary{cursor:pointer;font-weight:500}
   <section aria-label="Edit schedule">
     <div class="head"><button class="btn" id="eback">‹ Calendar</button></div>
     <h2 id="edTitle">Edit schedule</h2>
-    <p class="sub">Type in any hour to add or change something. Clear a box to make that hour free. Nothing changes until you save and choose which days to apply it to.</p>
+    <p class="sub">Type in any hour to add or change something, then use the hours menu to make it last longer. Clear a box to make that hour free. Nothing changes until you save and choose which days to apply it to.</p>
     
     <div class="row">
       <label>Day starts<select id="fs"></select></label>
@@ -187,6 +199,8 @@ summary{cursor:pointer;font-weight:500}
         <label class="o"><input type="radio" name="who" value="one" checked><span id="lblOne"></span></label>
         <label class="o"><input type="radio" name="who" value="weekday"><span id="lblDay"></span></label>
         <label class="o"><input type="radio" name="who" value="all"><span>Every day</span></label>
+        <label class="o"><input type="radio" name="who" value="pick"><span>Choose days…</span></label>
+        <div class="pk" id="pickBox" hidden><label class="o"><input type="checkbox" value="0">Mon</label><label class="o"><input type="checkbox" value="1">Tue</label><label class="o"><input type="checkbox" value="2">Wed</label><label class="o"><input type="checkbox" value="3">Thu</label><label class="o"><input type="checkbox" value="4">Fri</label><label class="o"><input type="checkbox" value="5">Sat</label><label class="o"><input type="checkbox" value="6">Sun</label></div>
       </fieldset>
       <fieldset id="spanBox" hidden><legend>For how long</legend>
         <label class="o"><input type="radio" name="span" value="week" checked><span>Through the end of this week</span></label>
@@ -230,7 +244,9 @@ const key=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const dow=d=>(d.getDay()+6)%7;
 const hr=h=>(h%12||12)+":00 "+(h<12?"AM":"PM");
 const dayMap=d=>OV[key(d)]||SC[dow(d)];
-const items=d=>{const o=dayMap(d);return Object.keys(o).map(Number).filter(h=>o[h]).sort((a,b)=>a-b).map(h=>[h,o[h]])};
+const ks=o=>Object.keys(o).filter(k=>/^\d+$/.test(k)&&o[k]).map(Number).sort((a,b)=>a-b);
+const len=(o,h)=>Math.max(1,Math.min(24-h,(o.L&&o.L[h])||1));
+const items=d=>{const o=dayMap(d);return ks(o).map(h=>[h,o[h]])};
 const id=(h,n)=>h+"|"+n;
 const count=d=>{const a=done[key(d)]||[];return items(d).filter(([h,n])=>a.includes(id(h,n))).length};
 const complete=d=>{const t=items(d).length;return t>0&&count(d)===t};
@@ -240,7 +256,7 @@ const $=s=>document.getElementById(s);
 const mk=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
 let sel=today0(),edDate=today0(),DR=null,OR=null;
 let view=new Date(sel.getFullYear(),sel.getMonth(),1);
-function range(){let a=ST.first,b=ST.last;const maps=[...Object.values(SC),...Object.values(OV)];if(DR)maps.push(DR);maps.forEach(m=>{for(const k in m)if(m[k]){a=Math.min(a,+k);b=Math.max(b,+k)}});return[a,b]}
+function range(){let a=ST.first,b=ST.last;const maps=[...Object.values(SC),...Object.values(OV)];if(DR)maps.push(DR);maps.forEach(m=>{ks(m).forEach(k=>{a=Math.min(a,k);b=Math.max(b,k+len(m,k)-1)})});return[a,b]}
 
 function applyLook(){
   const p=PAL[ST.palette]||PAL.sage,r=document.documentElement;
@@ -290,14 +306,15 @@ function updateCount(){
 }
 function renderDay(){
   $("dayTitle").textContent=sel.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
-  const k=key(sel),a=done[k]||[],o=dayMap(sel),ul=$("list");ul.innerHTML="";
+  const k=key(sel),a=done[k]||[],o=dayMap(sel),ul=$("list");ul.innerHTML="";let until=0,cn="";
   const[f,l]=range();
   for(let h=f;h<=l;h++){
     const li=mk("li");
-    if(!o[h]){li.appendChild(mk("span","t",hr(h)));li.appendChild(mk("span","free","Free"));ul.appendChild(li);continue}
+    if(!o[h]){li.appendChild(mk("span","t",hr(h)));li.appendChild(mk("span",h<until?"free cont":"free",h<until?"↳ continues "+cn:"Free"));ul.appendChild(li);continue}
+    until=h+len(o,h);cn=o[h];
     const n=o[h],lab=mk("label"),cb=document.createElement("input");cb.type="checkbox";cb.checked=a.includes(id(h,n));
     cb.onchange=()=>{const cur=new Set(done[k]||[]);cb.checked?cur.add(id(h,n)):cur.delete(id(h,n));done[k]=[...cur];put(K.done,done);updateCount()};
-    lab.appendChild(mk("span","t",hr(h)));lab.appendChild(cb);lab.appendChild(mk("span","n",n));li.appendChild(lab);ul.appendChild(li);
+    lab.appendChild(mk("span","t",hr(h)));lab.appendChild(cb);const ns=mk("span","n",n),L=len(o,h);if(L>1)ns.appendChild(mk("small","len",L+" hrs · until "+hr(h+L)));lab.appendChild(ns);li.appendChild(lab);ul.appendChild(li);
   }
   updateCount();
 }
@@ -306,12 +323,19 @@ function renderEdit(){
   
   ["fs","ls"].forEach(s=>{const el=$(s);if(!el.options.length)for(let h=0;h<24;h++){const o=document.createElement("option");o.value=h;o.textContent=hr(h);el.appendChild(o)}});
   $("fs").value=ST.first;$("ls").value=ST.last;
-  const ul=$("elist");ul.innerHTML="";const[f,l]=range();
+  const ul=$("elist");ul.innerHTML="";const[f,l]=range();let until=0,cn="";
   for(let h=f;h<=l;h++){
-    const li=mk("li"),inp=document.createElement("input");inp.type="text";inp.maxLength=60;inp.placeholder="Free";inp.value=DR[h]||"";
+    const li=mk("li");
+    if(h<until&&!DR[h]){li.appendChild(mk("span","t",hr(h)));li.appendChild(mk("span","cont","↳ continues "+cn+" (shorten it above to free this hour)"));ul.appendChild(li);continue}
+    const inp=document.createElement("input");inp.type="text";inp.maxLength=60;inp.placeholder="Free";inp.value=DR[h]||"";
     inp.setAttribute("aria-label",hr(h));
-    inp.oninput=()=>{const v=inp.value.trim();v?DR[h]=v:delete DR[h];updateDirty()};
-    li.appendChild(mk("span","t",hr(h)));li.appendChild(inp);ul.appendChild(li);
+    const dsel=document.createElement("select");dsel.setAttribute("aria-label","How long, "+hr(h));
+    let nx=24;ks(DR).forEach(k=>{if(k>h&&k<nx)nx=k});
+    for(let n=1;n<=Math.min(12,nx-h);n++){const op=document.createElement("option");op.value=n;op.textContent=n+(n===1?" hr":" hrs");dsel.appendChild(op)}
+    dsel.value=len(DR,h);dsel.hidden=!DR[h];
+    inp.oninput=()=>{const v=inp.value.trim();if(v)DR[h]=v;else{delete DR[h];if(DR.L)delete DR.L[h]}dsel.hidden=!v;updateDirty()};
+    dsel.onchange=()=>{DR.L=DR.L||{};DR.L[h]=+dsel.value;updateDirty();renderEdit()};
+    li.appendChild(mk("span","t",hr(h)));li.appendChild(inp);li.appendChild(dsel);ul.appendChild(li);if(DR[h]){until=h+len(DR,h);cn=DR[h]}
   }
 }
 function parseTable(text){
@@ -338,7 +362,7 @@ function doImport(){
   SC=ns;OV={};put(K.sched,SC);put(K.ov,OV);$("impMsg").textContent="Imported "+n+" items. Your schedule has been replaced.";openEdit(edDate);
 }
 const clone=o=>JSON.parse(JSON.stringify(o));
-const norm=m=>JSON.stringify(Object.keys(m).filter(h=>m[h]).map(Number).sort((a,b)=>a-b).map(h=>[h,m[h]]));
+const norm=m=>JSON.stringify(ks(m).map(h=>[h,m[h],len(m,h)]));
 const isDirty=()=>!!DR&&norm(DR)!==norm(OR);
 const fmtShort=d=>d.toLocaleDateString("en-US",{month:"short",day:"numeric"});
 const pick=n=>document.querySelector('input[name="'+n+'"]:checked').value;
@@ -347,19 +371,20 @@ function updateDirty(){const x=isDirty();$("save").disabled=!x;$("discard").disa
 function targets(who,span){
   const b=edDate,out=[];if(who==="one")return[b];
   const end=span==="week"?addDays(b,6-b.getDay()):span==="month"?new Date(b.getFullYear(),b.getMonth()+1,0):new Date(b.getFullYear(),11,31);
-  for(let d=b;d<=end;d=addDays(d,1))if(who==="all"||dow(d)===dow(b))out.push(d);
+  const pk=[...document.querySelectorAll("#pickBox input:checked")].map(x=>+x.value);
+  for(let d=b;d<=end;d=addDays(d,1))if(who==="pick"?(d.getTime()===b.getTime()||pk.includes(dow(d))):(who==="all"||dow(d)===dow(b)))out.push(d);
   return out;
 }
 function updatePanel(){
-  const who=pick("who");$("spanBox").hidden=who==="one";
+  const who=pick("who");$("spanBox").hidden=who==="one";$("pickBox").hidden=who!=="pick";
   const n=targets(who,pick("span")).length;
   $("willDo").textContent="This will update "+n+(n===1?" day.":" days, starting "+fmtShort(edDate)+".");
 }
 function showConfirm(){
   const box=$("diff");box.innerHTML="";
-  [...new Set([...Object.keys(OR),...Object.keys(DR)])].map(Number).sort((a,b)=>a-b).forEach(h=>{
-    const o=OR[h]||"",n=DR[h]||"";if(o===n)return;
-    box.appendChild(mk("div","d",hr(h)+": "+(!o?"added “"+n+"”":!n?"removed “"+o+"”":"“"+o+"” → “"+n+"”")));
+  [...new Set([...ks(OR),...ks(DR)])].sort((a,b)=>a-b).forEach(h=>{
+    const o=OR[h]||"",n=DR[h]||"",lo=len(OR,h),ln=len(DR,h);if(o===n&&lo===ln)return;const hs=ln+(ln===1?" hr":" hrs");
+    box.appendChild(mk("div","d",hr(h)+": "+(!o?"added “"+n+"” for "+hs:!n?"removed “"+o+"”":o===n?"“"+n+"” now "+hs:"“"+o+"” → “"+n+"”")));
   });
   $("lblOne").textContent="Only "+fmtShort(edDate);
   $("lblDay").textContent="Every "+DN[dow(edDate)];
@@ -376,6 +401,25 @@ $("keep").onclick=()=>{$("confirm").hidden=true};
 $("apply").onclick=applyChanges;
 $("confirm").onchange=updatePanel;
 $("discard").onclick=()=>{DR=clone(OR);$("confirm").hidden=true;$("applyMsg").textContent="";renderEdit()};
+function tick(k,h,n,on){const cur=new Set(done[k]||[]);on?cur.add(id(h,n)):cur.delete(id(h,n));done[k]=[...cur];put(K.done,done)}
+function renderToday(focusId){
+  const t=today0(),k=key(t),a=done[k]||[],o=dayMap(t),it=items(t),now=new Date().getHours(),box=$("tdList");box.innerHTML="";
+  $("tdTitle").textContent="Today, "+t.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"});
+  const c=it.filter(([h,n])=>a.includes(id(h,n))).length;
+  $("tdCount").textContent=it.length?c+" of "+it.length+" done":"Nothing scheduled for today. Tap Open day to add something.";
+  const left=it.filter(([h,n])=>!a.includes(id(h,n))),up=left.filter(([h])=>h+len(o,h)>now),nx=(up.length?up:left).slice(0,2);
+  if(nx.length){box.appendChild(mk("h3","grp",up.length?"Up next":"You missed"));const ul=mk("ul");
+    nx.forEach(([h,n],i)=>{
+      const isN=i===0,L=len(o,h),li=mk("li",isN?"next":""),lab=mk("label"),cb=document.createElement("input");
+      cb.type="checkbox";cb.checked=a.includes(id(h,n));cb.dataset.id=id(h,n);
+      cb.onchange=()=>{tick(k,h,n,cb.checked);renderStreak();renderWeekCard();renderCal();renderToday(cb.dataset.id)};
+      lab.appendChild(mk("span","t",hr(h)));lab.appendChild(cb);
+      const ns=mk("span","n",n);if(L>1)ns.appendChild(mk("small","len","until "+hr(h+L)));lab.appendChild(ns);
+      if(isN)lab.appendChild(mk("span","tag","Next"));
+      li.appendChild(lab);ul.appendChild(li)});
+    box.appendChild(ul)}else if(it.length)box.appendChild(mk("p","sub","All done for today. Nice work."));
+  if(focusId){const f=[...box.querySelectorAll("input")].find(x=>x.dataset.id===focusId);if(f)f.focus()}
+}
 const weekStart=d=>addDays(d,-d.getDay());
 let wkStart=weekStart(today0());
 function weekStats(start){
@@ -438,7 +482,7 @@ function route(){
   if(w){wkStart=weekStart(new Date(+w[1],+w[2]-1,+w[3]));$("week").hidden=false;renderWeek();window.scrollTo(0,0)}
   else if(m){sel=new Date(+m[1],+m[2]-1,+m[3]);$("day").hidden=false;renderDay();window.scrollTo(0,0)}
   else if(e){openEdit(new Date(+e[1],+e[2]-1,+e[3]));$("edit").hidden=false;window.scrollTo(0,0)}
-  else{$("home").hidden=false;$("welcome").hidden=!!load(K.seen,false)&&!showHelp;renderStreak();renderWeekCard();renderCal();renderLook()}
+  else{$("home").hidden=false;$("welcome").hidden=!!load(K.seen,false)&&!showHelp;renderToday();renderStreak();renderWeekCard();renderCal();renderLook()}
 }
 $("prev").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);renderCal()};
 $("next").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);renderCal()};
@@ -470,6 +514,7 @@ $("blank").onclick=()=>{
 let showHelp=false;
 $("gotit").onclick=()=>{put(K.seen,true);showHelp=false;$("welcome").hidden=true};
 $("helpBtn").onclick=()=>{showHelp=true;$("welcome").hidden=false;window.scrollTo(0,0)};
+$("tdOpen").onclick=()=>{location.hash="day-"+key(today0())};
 $("wkCard").onclick=()=>{location.hash="week-"+key(weekStart(today0()))};
 $("wkBack").onclick=()=>{location.hash="home"};
 $("wkPrev").onclick=()=>{location.hash="week-"+key(addDays(wkStart,-7))};
